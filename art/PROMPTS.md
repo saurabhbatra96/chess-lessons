@@ -8,7 +8,7 @@ Avoid any real newspaper's name, logo or masthead lettering, and avoid naming re
 |---|---|---|
 | `paper-texture` | Page background, tiled | 1024 x 1024 |
 | `front-lead` | Beside the headline on the home page | 1456 x 816 |
-| `section-tactics`, `section-middlegame`, `section-openings`, `section-endgames`, `section-classics` | Home page and the top of each section; until one exists, a chess piece stands in | 1456 x 624 |
+| `section-tactics`, `section-middlegame`, `section-openings`, `section-endgames`, `section-classics`, `section-bullet` | Home page and the top of each section; until one exists, a chess piece stands in | 1456 x 624 |
 
 ## paper-texture
 
@@ -64,6 +64,12 @@ antique woodcut engraving of a lamplighter on an empty cobbled New York street a
 
 ```
 antique woodcut engraving of an empty wooden chair pulled up to a small table with a chess game in progress, a single hanging lamp lighting the board, dark room around it, fine crosshatching, black ink on plain cream paper, vintage newspaper illustration, no text --ar 7:3 --style raw
+```
+
+### section-bullet
+
+```
+antique woodcut engraving of a messenger boy in a flat cap sprinting down a New York street past a large street clock, a folded chessboard under his arm and a few chess pieces flying loose behind him, strong motion lines, fine crosshatching, black ink on plain cream paper, vintage newspaper illustration, no text --ar 7:3 --style raw
 ```
 
 Chess pieces on the board stay as vector artwork, because Midjourney cannot draw a matching set of twelve pieces that remain legible at small sizes.

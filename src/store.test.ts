@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+  bestFor,
+  clipMiss,
   getProgress,
   importProgress,
+  recordBest,
   recordResult,
   recordRevision,
   resetLesson,
@@ -97,5 +100,31 @@ describe('resets', () => {
     expect(Object.keys(reviews)).toEqual(['p']);
     expect(Object.keys(clippings).sort()).toEqual(['b', 'p']);
     expect(counts.pins).toEqual({ tried: 1, solved: 0 });
+  });
+});
+
+describe('timed drills', () => {
+  it('keeps only a result that beats the best', () => {
+    expect(bestFor('one-move')).toBeUndefined();
+    expect(recordBest('one-move', 7)).toBe(true);
+    expect(recordBest('one-move', 7)).toBe(false);
+    expect(recordBest('one-move', 5)).toBe(false);
+    expect(recordBest('one-move', 9)).toBe(true);
+    expect(bestFor('one-move')).toBe(9);
+  });
+
+  it('files a sprint miss for review without touching the rating or the lesson record', () => {
+    clipMiss(puzzle('s'), 'forks', 5);
+    const { clippings, reviews, ratings, attempted, counts } = getProgress();
+    expect(clippings.s).toEqual({ slug: 'forks', outcome: 'stumble', clipped: 5, revised: 0, streak: 0 });
+    expect(reviews.s).toMatchObject({ slug: 'forks', stage: 0 });
+    expect(ratings).toEqual({});
+    expect(attempted).toEqual({});
+    expect(counts).toEqual({});
+  });
+
+  it('loads progress saved before drills existed', () => {
+    expect(importProgress(JSON.stringify({ ...blank, clippings: {} }))).toBe(true);
+    expect(getProgress().bests).toEqual({});
   });
 });

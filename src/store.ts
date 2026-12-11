@@ -32,6 +32,8 @@ export interface Progress {
   reviews: Record<string, StoredReview>;
   clippings: Record<string, Clipping>;
   read: Record<string, boolean>;
+  /** Best result in each timed drill. Higher is better: positions solved, or milliseconds left on the clock. */
+  bests: Record<string, number>;
   bestExam: number | null;
   lastLesson: string | null;
 }
@@ -44,6 +46,7 @@ const empty = (): Progress => ({
   reviews: {},
   clippings: {},
   read: {},
+  bests: {},
   bestExam: null,
   lastLesson: null,
 });
@@ -68,6 +71,7 @@ function parseProgress(value: unknown): Progress | null {
   if (!maps.every(isRecord)) return null;
   const parsed = { ...empty(), ...(value as Partial<Progress>) };
   if (!isRecord(value.clippings)) parsed.clippings = seedClippings(parsed);
+  if (!isRecord(value.bests)) parsed.bests = {};
   return parsed;
 }
 
@@ -116,6 +120,27 @@ export function recordResult(puzzle: Puzzle, slug: string, outcome: Outcome, now
     delete progress.reviews[puzzle.id];
   }
   save();
+}
+
+/** Files a puzzle missed in a timed sprint for review. A sprint never moves a rating or a lesson's record. */
+export function clipMiss(puzzle: Puzzle, slug: string, now = Date.now()): void {
+  const clip = progress.clippings[puzzle.id];
+  progress.clippings[puzzle.id] = clip
+    ? { ...clip, slug, outcome: 'stumble', streak: 0 }
+    : { slug, outcome: 'stumble', clipped: now, revised: 0, streak: 0 };
+  progress.reviews[puzzle.id] = { ...(nextReview(progress.reviews[puzzle.id], false, now) as ReviewEntry), slug };
+  save();
+}
+
+export const bestFor = (id: string): number | undefined => progress.bests[id];
+
+/** Keeps a timed drill's result if it beats the best so far, and says whether it did. */
+export function recordBest(id: string, value: number): boolean {
+  const best = progress.bests[id];
+  if (best !== undefined && value <= best) return false;
+  progress.bests[id] = value;
+  save();
+  return true;
 }
 
 /** Records a review of a missed puzzle: moves its streak and its spaced schedule, but never the rating. */
@@ -197,7 +222,10 @@ export function markOpened(slug: string): void {
 }
 
 export const hasStarted = (): boolean =>
-  progress.lastLesson !== null || Object.keys(progress.read).length > 0 || Object.keys(progress.attempted).length > 0;
+  progress.lastLesson !== null ||
+  Object.keys(progress.read).length > 0 ||
+  Object.keys(progress.attempted).length > 0 ||
+  Object.keys(progress.bests).length > 0;
 
 export function recordExam(score: number): void {
   progress.bestExam = Math.max(progress.bestExam ?? 0, score);
