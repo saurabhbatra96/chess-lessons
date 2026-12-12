@@ -14,7 +14,7 @@ import {
   tactics,
   type Desk,
 } from './data';
-import { drillCount, lessonSource, renderLesson } from './lessons';
+import { allDrills, drillCount, findDrill, lessonSource, mountDrillById, renderLesson } from './lessons';
 import {
   attemptedIds,
   exportProgress,
@@ -33,6 +33,7 @@ import {
   spike,
   type Clipping,
 } from './store';
+import { bestText } from './trainer/drill';
 import { mountPuzzle } from './trainer/player';
 import { pickNext } from './trainer/rating';
 import { isDue } from './trainer/review';
@@ -156,11 +157,14 @@ function engraving(desk: Desk): string {
 
 function deskCard(desk: Desk): string {
   const puzzles = puzzleCount(desk.lessons);
+  const timed = allDrills.filter((d) => desk.lessons.some((l) => l.slug === d.slug)).length;
   return `
     <article class="desk-card">
       ${engraving(desk)}
       <h3><a href="#/section/${desk.id}">${esc(desk.title)}</a></h3>
-      <p class="desk-card__count">${plural(desk.lessons.length, 'lesson')}${puzzles ? ` &middot; ${plural(puzzles, 'puzzle')}` : ''}</p>
+      <p class="desk-card__count">${plural(desk.lessons.length, 'lesson')}${puzzles ? ` &middot; ${plural(puzzles, 'puzzle')}` : ''}${
+        timed ? ` &middot; ${plural(timed, 'timed drill')}` : ''
+      }</p>
       <p>${esc(desk.dek)}</p>
     </article>`;
 }
@@ -419,6 +423,56 @@ function repertoire(): string {
       .join('')}`;
 }
 
+const DRILL_KINDS: Record<string, string> = {
+  race: 'Line against the clock',
+  sprint: 'Puzzle sprint',
+  verdicts: 'Safe or blunder',
+  mate: 'Mate against the clock',
+  minute: 'A whole game',
+};
+
+/** Every timed drill in a section with its best result, so a session can be run without rereading the lessons. */
+function stopwatch(desk: Desk): string {
+  const drills = allDrills.filter((d) => desk.lessons.some((l) => l.slug === d.slug));
+  if (!drills.length) return '';
+  return `
+    <h2 class="band-head" id="stopwatch">The Stopwatch</h2>
+    <p class="part-dek">Every drill in the section, with your best. Ten minutes a day here is worth more than an hour once a week.</p>
+    <table class="box stopwatch">
+      <thead><tr><th scope="col">Drill</th><th scope="col">Kind</th><th scope="col">Clock</th><th scope="col">Your best</th></tr></thead>
+      <tbody>${drills
+        .map(({ spec }) => {
+          const best = getProgress().bests[spec.id];
+          return `<tr>
+            <th scope="row"><a href="#/drill/${spec.id}">${esc(spec.caption)}</a></th>
+            <td>${DRILL_KINDS[spec.kind]}</td>
+            <td>${spec.clock}s</td>
+            <td>${best === undefined ? '&ndash;' : esc(bestText(spec, best).replace(/^Best: /, '').replace(/\.$/, ''))}</td>
+          </tr>`;
+        })
+        .join('')}</tbody>
+    </table>`;
+}
+
+/** A timed drill on its own page, for repeating without the article around it. */
+function drillPage(page: HTMLElement, id: string): void {
+  const entry = findDrill(id);
+  const lesson = entry && findLesson(entry.slug);
+  if (!entry || !lesson) return notFound(page);
+  const at = allDrills.indexOf(entry);
+  const next = allDrills[at + 1];
+  const desk = deskOf(lesson.slug);
+  page.innerHTML = `
+    <p class="kicker"><a href="${lessonLink(lesson)}">${esc(lesson.title)}</a> &middot; Drill ${at + 1} of ${allDrills.length}</p>
+    <h1 class="section-title">${esc(entry.spec.caption)}</h1>
+    <div id="drill-host" class="trainer__board"></div>
+    <div class="article__end">
+      ${next ? `<a class="button button--plain" href="#/drill/${next.spec.id}">Next drill: ${esc(next.spec.caption)}</a>` : ''}
+      ${desk ? `<a class="button button--plain" href="#/section/${desk.id}">All drills</a>` : ''}
+    </div>`;
+  mountDrillById(document.getElementById('drill-host') as HTMLElement, id);
+}
+
 function sectionPage(page: HTMLElement, id: string): void {
   const desk = desks.find((d) => d.id === id) ?? desks.find((d) => d.sections.includes(id));
   if (!desk) return notFound(page);
@@ -462,7 +516,8 @@ function sectionPage(page: HTMLElement, id: string): void {
             bestExam !== null ? ` <span class="note">Best score: ${bestExam} of ${EXAM_PER_LESSON * tactics.lessons.length}</span>` : ''
           }</p>`
         : ''
-    }`;
+    }
+    ${stopwatch(desk)}`;
   // Older links name a content folder, so land on that part of the section.
   if (id !== desk.id) document.getElementById(`part-${id}`)?.scrollIntoView();
 }
@@ -846,6 +901,8 @@ export async function render(): Promise<void> {
         return await reviewPage(page, arg, token);
       case 'exam':
         return await examPage(page, token);
+      case 'drill':
+        return drillPage(page, arg);
       case 'colophon':
         return colophon(page);
       default:

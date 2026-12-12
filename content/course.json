@@ -85,6 +85,16 @@
       ],
       "piece": "bQ",
       "artAlt": "An engraving of an empty chair at a lit chess table"
+    },
+    {
+      "id": "bullet",
+      "title": "Bullet",
+      "dek": "One minute a side. What to automate, what to check, and how to win on the clock.",
+      "sections": [
+        "bullet"
+      ],
+      "piece": "bR",
+      "artAlt": "An engraving of a messenger boy sprinting past a street clock with a chessboard under his arm"
     }
   ],
   "repertoire": [
@@ -636,6 +646,49 @@
           "slug": "model-qgd",
           "title": "Model Game: The Queen's Gambit Declined",
           "dek": "Botvinnik shows how much activity Black can find."
+        }
+      ]
+    },
+    {
+      "id": "bullet",
+      "title": "Bullet",
+      "status": "published",
+      "dek": "Seven lessons on speed, each built around a drill against the clock.",
+      "lessons": [
+        {
+          "slug": "the-clock",
+          "title": "The Clock Is a Piece",
+          "dek": "Sixty seconds, forty moves, and where the time actually goes."
+        },
+        {
+          "slug": "first-ten-moves",
+          "title": "Ten Moves in Ten Seconds",
+          "dek": "The opening is the cheapest place to win time. Play it by hand."
+        },
+        {
+          "slug": "blunder-check",
+          "title": "The One-Second Blunder Check",
+          "dek": "Most bullet games are not won. They are handed over, one loose piece at a time."
+        },
+        {
+          "slug": "tactics-at-a-glance",
+          "title": "Tactics at a Glance",
+          "dek": "Fast players do not calculate faster. They recognise."
+        },
+        {
+          "slug": "premoves",
+          "title": "Premoves",
+          "dek": "A move that costs no time, and the two ways it goes wrong."
+        },
+        {
+          "slug": "mating-on-the-clock",
+          "title": "Mating on the Clock",
+          "dek": "A won position and eight seconds. Technique that needs no thought."
+        },
+        {
+          "slug": "the-scramble",
+          "title": "The Scramble",
+          "dek": "The last ten seconds are a different game, with different rules."
         }
       ]
     }

@@ -2,10 +2,14 @@
 // board: best (moves that must hold up), avoid (moves that must lose), mate (position is checkmate).
 // choice: answer must outscore every other option.
 // line: every move by `side` must be sound, and the final position playable for that side.
+// race: a line played against the clock; held to the same standard unless it only follows arrows.
+// sprint: must draw on lessons that have enough short puzzles in the bands named.
+// mate: the engine must be able to mate the drill's defender at a second a move within the clock.
+// premove: a safe premove must hold against every reply, a trap must lose to the reply shown.
 import { existsSync, readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { resolve } from 'node:path';
 import { Chess } from 'chess.js';
+import { defend } from '../src/trainer/defender.ts';
+import { evaluate as engineEvaluate, search } from './engine.mjs';
 
 const DEPTH = 16;
 const LINE_DEPTH = 13;
@@ -16,56 +20,19 @@ const LINE_FLOOR = -110; // the worst final evaluation accepted for the repertoi
 const CHOICE_LEAD = 20; // centipawns the answer must lead the other options by
 const CHOICE_BEST_MARGIN = 70; // centipawns the answer may trail the engine's own choice
 const DECISIVE = 800; // centipawns treated as clearly winning
-const MATE = 30000;
-
-// This single-threaded build ignores stdin commands when run as a script, so load it as a module.
-const ENGINE_DIR = resolve('node_modules/stockfish/src');
-const loadEngine = createRequire(import.meta.url)(`${ENGINE_DIR}/stockfish-nnue-16-single.js`);
-const engine = await loadEngine()({
-  locateFile: (file) => `${ENGINE_DIR}/${file.endsWith('.wasm') ? 'stockfish-nnue-16-single.wasm' : file}`,
-});
-
-let waiter = null;
-engine.addMessageListener((line) => waiter?.(line.trim()));
-
-const send = (cmd) => engine.onCustomMessage(cmd);
-const until = (done, onLine = () => {}) =>
-  new Promise((resolve) => {
-    waiter = (line) => {
-      onLine(line);
-      if (done(line)) {
-        waiter = null;
-        resolve();
-      }
-    };
-  });
+const PREMOVE_DEPTH = 12;
+const PREMOVE_SAFE = 120; // centipawns a safe premove may cost, against any reply
+const PREMOVE_TRAP = 150; // centipawns a trapped premove must cost, against the reply shown
+const MATE_DEPTH = 14;
+const SPRINT_MIN = 20; // positions a sprint must be able to deal
+const DRILLS = ['race', 'sprint', 'verdicts', 'mate', 'minute'];
 
 /** Evaluates `fen` for the side to move, optionally restricted to one root move. */
-async function evaluate(fen, move, depth = DEPTH) {
-  let score = null;
-  send(`position fen ${fen}`);
-  send(`go depth ${depth}${move ? ` searchmoves ${move}` : ''}`);
-  await until(
-    (line) => line.startsWith('bestmove'),
-    (line) => {
-      const match = line.match(/ score (cp|mate) (-?\d+)/);
-      if (match && !line.includes('bound')) {
-        const n = +match[2];
-        score = match[1] === 'cp' ? n : Math.sign(n || -1) * (MATE - Math.abs(n));
-      }
-    },
-  );
-  return score;
-}
+const evaluate = (fen, move, depth = DEPTH) => engineEvaluate(fen, move, depth);
 
 const course = JSON.parse(readFileSync('content/course.json', 'utf8'));
 const problems = [];
-const tally = { lessons: 0, diagrams: 0, inline: 0, claims: 0, lines: 0, games: 0, choices: 0 };
-
-send('uci');
-await until((line) => line === 'uciok');
-send('isready');
-await until((line) => line === 'readyok');
+const tally = { lessons: 0, diagrams: 0, inline: 0, claims: 0, lines: 0, games: 0, choices: 0, drills: 0, premoves: 0 };
 
 const parseMoves = (text) =>
   text
@@ -74,13 +41,14 @@ const parseMoves = (text) =>
     .filter((t) => t && !/^(1-0|0-1|1\/2-1\/2|\*)$/.test(t));
 
 function parseBlock(text) {
-  const block = { fields: {}, notes: [], options: [] };
+  const block = { fields: {}, notes: [], options: [], lists: {} };
   for (const line of text.split('\n')) {
     const at = line.indexOf(':');
     if (at <= 0) continue;
     const key = line.slice(0, at).trim();
     const value = line.slice(at + 1).trim();
     const split = value.indexOf('|');
+    (block.lists[key] ??= []).push(value);
     if (key === 'note') block.notes.push([value.slice(0, split).trim(), value.slice(split + 1).trim()]);
     else if (key === 'option') block.options.push({ uci: value.slice(0, split).trim(), text: value.slice(split + 1).trim() });
     else block.fields[key] = value;
@@ -216,6 +184,164 @@ async function checkLine(block, report) {
   }
 }
 
+const puzzleSets = new Map();
+for (const section of course.sections) {
+  for (const lesson of section.lessons) {
+    if (lesson.themes || lesson.openings) {
+      puzzleSets.set(lesson.slug, JSON.parse(readFileSync(`public/data/${section.id}/${lesson.slug}.json`, 'utf8')));
+    }
+  }
+}
+const words = (text) => (text ?? '').split(/\s+/).filter(Boolean);
+const play = (game, uci) => game.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+const drillIds = new Set();
+
+/** A drill's line must be sound, and must end on the player's own move so the clock stops there. */
+async function checkRaceLine(fields, report) {
+  const block = { fields, notes: [] };
+  const played = replay(block, report);
+  if (!played) return;
+  if (played.steps.at(-1)?.turn !== fields.side) report(`drill line must end on a move by ${fields.side}: ${fields.moves}`);
+  if (fields.arrows !== 'yes') await checkLine(block, report);
+}
+
+function checkPool(fields, report) {
+  const slugs = words(fields.from);
+  const bands = words(fields.bands ?? 'warmup club');
+  const plies = +(fields.plies ?? 4);
+  let pool = 0;
+  for (const slug of slugs.includes('all') ? puzzleSets.keys() : slugs) {
+    const set = puzzleSets.get(slug);
+    if (!set) {
+      report(`drill draws on ${slug}, which has no puzzles`);
+      continue;
+    }
+    pool += set.filter((p) => bands.includes(p.band) && p.moves.length <= plies).length;
+  }
+  if (pool < SPRINT_MIN) report(`drill ${fields.id} can deal only ${pool} puzzles`);
+}
+
+/** Has the engine mate the drill's own defender, and checks the clock allows a second a move. */
+async function checkMate(fen, clock, report) {
+  let game;
+  try {
+    game = new Chess(fen);
+  } catch (err) {
+    report(`bad FEN ${fen}: ${err.message}`);
+    return;
+  }
+  const defender = game.turn() === 'w' ? 'b' : 'w';
+  if (game.board().flat().some((piece) => piece && piece.color === defender && piece.type !== 'k')) {
+    report(`mate drill needs a bare king to hunt: ${fen}`);
+    return;
+  }
+  let moves = 0;
+  while (!game.isGameOver() && moves < 60) {
+    tally.claims++;
+    play(game, (await search(game.fen(), undefined, MATE_DEPTH)).best);
+    moves++;
+    const reply = game.isGameOver() ? null : defend(game.fen());
+    if (reply) game.move(reply.san);
+  }
+  if (!game.isCheckmate()) report(`engine could not mate the defender from ${fen}`);
+  else if (clock < moves) report(`mate drill allows ${clock}s for a mate that takes ${moves} moves: ${fen}`);
+}
+
+function checkVerdicts(report) {
+  const path = 'public/data/bullet/blunders.json';
+  if (!existsSync(path)) {
+    report('blunder checks are missing: run npm run blunders');
+    return;
+  }
+  const items = JSON.parse(readFileSync(path, 'utf8'));
+  for (const kind of [true, false]) {
+    if (items.filter((item) => item.blunder === kind).length < SPRINT_MIN * 2) report('too few blunder checks');
+  }
+  for (const item of items) {
+    try {
+      const game = new Chess(item.fen);
+      play(game, item.move);
+      if (item.blunder) play(game, item.reply);
+    } catch {
+      report(`blunder check ${item.id} has an illegal move`);
+    }
+  }
+}
+
+async function checkDrill(kind, { fields, lists }, report) {
+  tally.drills++;
+  const clock = +fields.clock;
+  if (!fields.id || drillIds.has(fields.id)) report(`drill needs an id of its own: ${fields.id}`);
+  drillIds.add(fields.id);
+  if (!fields.caption) report(`drill ${fields.id} has no caption`);
+  if (!(clock > 0)) report(`drill ${fields.id} needs a clock in seconds`);
+
+  if (kind === 'race') await checkRaceLine(fields, report);
+  if (kind === 'sprint') checkPool(fields, report);
+  if (kind === 'verdicts') checkVerdicts(report);
+  if (kind === 'mate') await checkMate(fields.fen, clock, report);
+  if (kind === 'minute') {
+    const lines = lists.line ?? [];
+    const fens = lists.fen ?? [];
+    if (!lines.length || !fens.length) report(`drill ${fields.id} needs at least one line and one fen`);
+    for (const entry of lines) {
+      const [side, moves] = entry.split('|').map((part) => part.trim());
+      await checkRaceLine({ side, moves }, report);
+    }
+    for (const fen of fens) await checkMate(fen, clock, report);
+    checkPool(fields, report);
+    checkVerdicts(report);
+  }
+}
+
+/** Tests a premove against the replies it could meet, scoring every position for the side that queued it. */
+async function checkPremove({ fields }, report) {
+  tally.premoves++;
+  const { fen, premove, reply, verdict } = fields;
+  if (verdict !== 'safe' && verdict !== 'trap') report(`premove needs verdict: safe or trap: ${fen}`);
+  if (!fields.question || !fields.text) report(`premove needs a question and a text: ${fen}`);
+  let start;
+  try {
+    start = new Chess(fen);
+  } catch (err) {
+    report(`bad FEN ${fen}: ${err.message}`);
+    return;
+  }
+  if (!isLegal(fen, reply)) {
+    report(`illegal reply ${reply} in ${fen}`);
+    return;
+  }
+  const base = -(await evaluate(fen, undefined, PREMOVE_DEPTH));
+  /** The premover's score once `uci` has been answered by the premove, or null if it is cancelled. */
+  const outcome = async (uci) => {
+    const game = new Chess(fen);
+    play(game, uci);
+    if (!isLegal(game.fen(), premove)) return null;
+    tally.claims++;
+    const best = await evaluate(game.fen(), undefined, PREMOVE_DEPTH);
+    const played = await evaluate(game.fen(), premove, PREMOVE_DEPTH);
+    return { best, played };
+  };
+
+  if (verdict === 'trap') {
+    const result = await outcome(reply);
+    // The lesson is the premove, so the position must not be lost before it is made.
+    if (base < LINE_FLOOR) report(`premove position is already lost for the premover (${base}): ${fen}`);
+    if (!result) report(`premove ${premove} is cancelled by ${reply}, so it is no trap: ${fen}`);
+    else if (result.played > Math.min(base, result.best) - PREMOVE_TRAP) {
+      report(`premove ${premove} after ${reply} scores ${result.played} (was ${base}, best ${result.best}), so it is no trap: ${fen}`);
+    }
+    return;
+  }
+  if (!(await outcome(reply))) report(`premove ${premove} is cancelled by the reply shown, ${reply}: ${fen}`);
+  for (const move of start.moves({ verbose: true })) {
+    const result = await outcome(move.lan);
+    if (result && result.played < DECISIVE && result.played < base - PREMOVE_SAFE) {
+      report(`"safe" premove ${premove} scores ${result.played} after ${move.san} (was ${base}): ${fen}`);
+    }
+  }
+}
+
 for (const section of course.sections) {
   for (const lesson of section.lessons) {
     if (process.env.ONLY && process.env.ONLY !== lesson.slug) continue;
@@ -231,7 +357,7 @@ for (const section of course.sections) {
     const source = readFileSync(path, 'utf8');
     let exercises = 0;
 
-    for (const [, lang, body] of source.matchAll(/```(board|puzzle|line|game|choice)\n([\s\S]*?)```/g)) {
+    for (const [, lang, body] of source.matchAll(/```(board|puzzle|line|game|choice|premove|race|sprint|verdicts|mate|minute)\n([\s\S]*?)```/g)) {
       const block = parseBlock(body);
       if (lang === 'puzzle') {
         tally.inline++;
@@ -245,6 +371,12 @@ for (const section of course.sections) {
       } else if (lang === 'line') {
         exercises++;
         await checkLine(block, report);
+      } else if (lang === 'premove') {
+        exercises++;
+        await checkPremove(block, report);
+      } else if (DRILLS.includes(lang)) {
+        exercises++;
+        await checkDrill(lang, block, report);
       } else {
         exercises++;
         tally.games++;
@@ -257,7 +389,8 @@ for (const section of course.sections) {
 
 console.log(
   `${tally.lessons} lessons, ${tally.diagrams} diagrams, ${tally.inline} in-line puzzles, ${tally.lines} lines, ` +
-    `${tally.games} games, ${tally.choices} choices, ${tally.claims} engine-tested move claims.`,
+    `${tally.games} games, ${tally.choices} choices, ${tally.drills} timed drills, ${tally.premoves} premoves, ` +
+    `${tally.claims} engine-tested move claims.`,
 );
 if (problems.length) {
   console.error(`\n${problems.length} problem(s):\n- ${problems.join('\n- ')}`);

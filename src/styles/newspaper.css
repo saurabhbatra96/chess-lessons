@@ -277,10 +277,6 @@ h3 a {
   padding-bottom: 8px;
 }
 
-.desk-card:nth-child(-n + 2) {
-  grid-column: span 3;
-}
-
 .desk-card h3 {
   margin-top: 8px;
   font-size: 28px;
@@ -314,6 +310,15 @@ h3 a {
   width: 120px;
   aspect-ratio: 1;
   border: 0;
+}
+
+/* On a card the stand-in piece fills the same plate as an engraving, so the row stays level. */
+.desk-card .engraving--piece {
+  width: 100%;
+  aspect-ratio: 7 / 3;
+  padding: 10px;
+  border: 1px solid var(--rule);
+  object-fit: contain;
 }
 
 /* My Course */
@@ -942,6 +947,71 @@ h3 a {
   color: var(--paper);
 }
 
+/* Timed drills */
+.drill:focus-visible {
+  outline-offset: 6px;
+}
+
+.drill__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  margin-bottom: 8px;
+  padding: 5px 2px 4px;
+  border-top: 3px double var(--rule);
+  border-bottom: 1px solid var(--rule);
+}
+
+.drill__clock {
+  font: 700 32px / 1 var(--display);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.drill__clock[data-low='true'] {
+  color: var(--red);
+}
+
+.drill__tally {
+  color: var(--ink-soft);
+  font: 700 14px var(--body);
+  letter-spacing: 0.06em;
+  text-align: right;
+  text-transform: uppercase;
+}
+
+/* While the clock runs a drag must move the piece, never the page. */
+.drill[data-state='running'] .board--live svg {
+  touch-action: none;
+}
+
+.drill__choices[hidden] {
+  display: none;
+}
+
+.drill__choices button {
+  flex: 1 1 0;
+  max-width: 200px;
+  padding: 11px 12px;
+}
+
+.drill__best {
+  min-height: 1.4em;
+}
+
+.stopwatch tbody th {
+  font-weight: 400;
+}
+
+.stopwatch th:nth-child(2),
+.stopwatch td:nth-child(2) {
+  text-align: left;
+}
+
+.stopwatch td:nth-child(3) {
+  font-variant-numeric: tabular-nums;
+}
+
 /* Box score */
 .box__section th {
   padding-top: 16px;
@@ -1166,9 +1236,13 @@ h3 a {
     gap: 18px;
   }
 
-  .desk-card,
-  .desk-card:nth-child(-n + 2) {
+  .desk-card {
     grid-column: 1 / -1;
+  }
+
+  .stopwatch th:nth-child(2),
+  .stopwatch td:nth-child(2) {
+    display: none;
   }
 
   /* On a phone each section becomes a short stacked entry: name and lessons read, the bar, then what is next. */
