@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "puzzles": "node scripts/build-puzzles.mjs",
+    "blunders": "node scripts/build-blunders.mjs",
     "validate": "node scripts/validate-content.mjs",
     "test": "vitest run",
     "test:e2e": "playwright test"

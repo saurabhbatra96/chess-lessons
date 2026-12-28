@@ -227,7 +227,7 @@ test('a lesson is read at its end, and returning readers can resume', async ({ p
   await page.goto('./#/contents');
   await expect(page.locator('.dot--read')).toHaveCount(1);
   await expect(page.locator('.resume h2')).toHaveText('How to Solve');
-  await expect(page.locator('.desk-row').first()).toContainText('1 of 12 read');
+  await expect(page.locator('.desk-table tbody tr').first()).toContainText('1/12');
   await noSideScroll(page);
   await shot(page, 'my-course', info.project.name);
 
@@ -256,9 +256,11 @@ test('solving a puzzle updates the rating and survives a reload', async ({ page 
 
   await page.reload();
   await page.goto('./#/progress');
-  const row = page.locator('.box tbody tr', { hasText: 'The Fork' });
-  await expect(row.locator('td').nth(0)).toHaveText('1');
-  await expect(row.locator('td').nth(1)).toHaveText('1');
+  const row = page.locator('.ledger__row', { hasText: 'The Fork' });
+  await expect(row).toHaveAttribute('data-tried', '1');
+  await expect(row).toHaveAttribute('data-solved', '1');
+  await expect(row.locator('.strip__clean')).toHaveCount(1);
+  await expect(page.locator('.tally__figures')).toContainText('1 solved clean');
   await noSideScroll(page);
   await shot(page, 'box-score', info.project.name);
 });
@@ -411,16 +413,73 @@ test('progress exports and imports, and bad files are refused', async ({ page })
 
   await page.evaluate(() => localStorage.clear());
   await page.reload();
-  const tried = page.locator('.box tbody tr', { hasText: 'The Fork' }).locator('td').nth(0);
-  await expect(tried).toHaveText('0');
+  const row = page.locator('.ledger__row', { hasText: 'The Fork' });
+  await expect(row).toHaveAttribute('data-tried', '0');
 
   const input = page.locator('#import');
   await input.setInputFiles({ name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{"nope":1}') });
   await expect(page.locator('#import-note')).toContainText('nothing was changed');
-  await expect(tried).toHaveText('0');
+  await expect(row).toHaveAttribute('data-tried', '0');
 
   await input.setInputFiles({ name: 'good.json', mimeType: 'application/json', buffer: Buffer.from(saved) });
-  await expect(tried).toHaveText('1');
+  await expect(row).toHaveAttribute('data-tried', '1');
+});
+
+test('a stumble is clipped, revised in the clippings file, spiked, and can go back in the pile', async ({ page }, info) => {
+  await page.goto('./#/train/back-rank');
+  await expect(page.locator('.board--live')).toBeVisible();
+  const missed = await currentPuzzle(page, 'back-rank');
+  await page.locator('.puzzle__typed input').fill(wrongMove(missed).san);
+  await page.locator('.puzzle__typed input').press('Enter');
+  await expect(page.locator('.puzzle__status')).toHaveText('Not that move. Look again.');
+  await solve(page, page.locator('.puzzle'), missed);
+  await expect(page.locator('.puzzle__status')).toHaveText('Solved, with a stumble.');
+  await expect(page.locator('.lesson-tally__text')).toContainText('1 of 70');
+  await expect(page.locator('.lesson-tally .strip__missed')).toHaveCount(1);
+  await expect(page.locator('.nav')).toContainText('Clippings (1)');
+
+  // Revision serves the clipping again and again without retiring it.
+  await page.locator('.lesson-tally a', { hasText: 'clipping' }).click();
+  await expect(page.locator('.section-title')).toHaveText('The Clippings File');
+  await expect(page.locator(`[data-puzzle-id="${missed.id}"]`)).toBeVisible();
+  await noSideScroll(page);
+  await shot(page, 'clippings', info.project.name);
+  for (let round = 1; round <= 3; round++) {
+    await solve(page, page.locator('.puzzle'), missed);
+    await expect(page.locator('#sitting')).toHaveText(`This sitting: ${round} of ${round} clean`);
+    if (round < 3) {
+      await page.getByRole('button', { name: 'Next clipping' }).click();
+      await expect(page.locator(`[data-puzzle-id="${missed.id}"] .board--live`)).toBeVisible();
+    }
+  }
+  await expect(page.locator('#clip-tools')).toContainText('clean 3 in a row');
+  await expect(page.locator('#spike-mastered')).toHaveText('Spike 1 mastered clipping');
+  await page.locator('#spike').click();
+  await expect(page.locator('#clip-tools')).toContainText('Spiked');
+  await expect(page.locator('.nav')).toContainText('Clippings');
+  await expect(page.locator('.nav')).not.toContainText('Clippings (');
+
+  // The miss still counts as worked until it is returned to the pile.
+  await page.goto('./#/train/back-rank');
+  await expect(page.locator('.lesson-tally__text')).toContainText('1 missed');
+  await page.locator('#return-misses').click();
+  await expect(page.locator('.lesson-tally__text')).toContainText('0 of 70');
+  await expect(page.locator('#return-misses')).toHaveCount(0);
+});
+
+test('the box score returns every miss to its pile', async ({ page }) => {
+  await page.goto('./#/train/skewers');
+  await expect(page.locator('.board--live')).toBeVisible();
+  await page.getByRole('button', { name: 'Show the solution' }).click();
+  await expect(page.locator('.puzzle__status')).toContainText('in your clippings', { timeout: 20_000 });
+
+  await page.goto('./#/progress');
+  const row = page.locator('.ledger__row', { hasText: 'Skewers and X-Rays' });
+  await expect(row).toHaveAttribute('data-tried', '1');
+  await expect(row.locator('.strip__missed')).toHaveCount(1);
+  await page.locator('#return-all').click();
+  await expect(row).toHaveAttribute('data-tried', '0');
+  await expect(page.locator('#return-all')).toHaveCount(0);
 });
 
 /** The repertoire line on the board, read from the lesson source by its id. */
@@ -438,7 +497,7 @@ test('the rapid drill files a clean line, and a slip comes back tomorrow', async
   await page.goto('./#/section/openings');
   await expect(page.locator('.study-plan li')).toHaveCount(4);
   await page.locator('#part-white-jobava').getByRole('link', { name: 'Rapid: learn the lines' }).click();
-  const drill = page.locator('.drill');
+  const drill = page.locator('.recall');
   const board = drill.locator('.board');
   for (const slip of [false, true]) {
     await expect(drill.locator('.board--live')).toBeVisible();
@@ -463,18 +522,18 @@ test('the rapid drill files a clean line, and a slip comes back tomorrow', async
   const lines = await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('wsc-progress-v1')!).lines).length);
   expect(lines).toBe(2);
   await page.goto('./#/section/white-jobava');
-  await expect(page.locator('#part-white-jobava .drill-links')).toContainText('2 of ');
+  await expect(page.locator('#part-white-jobava .recall-links')).toContainText('2 of ');
 });
 
 test('the bullet drill waits for the start, then runs out the clock', async ({ page }, info) => {
-  await page.goto('./#/drill/black-kid/bullet');
-  await expect(page.locator('.drill')).toHaveCount(0);
+  await page.goto('./#/lines/black-kid/bullet');
+  await expect(page.locator('.recall')).toHaveCount(0);
   await page.getByRole('button', { name: 'Start the clock' }).click();
-  const drill = page.locator('.drill');
+  const drill = page.locator('.recall');
   await expect(drill.locator('.board--live')).toBeVisible();
-  await expect(drill.locator('.drill__clock span')).toBeVisible();
+  await expect(drill.locator('.recall__clock span')).toBeVisible();
   await noSideScroll(page);
-  await shot(page, 'bullet', info.project.name);
+  await shot(page, 'recall', info.project.name);
   await expect(drill.locator('.puzzle__status')).toContainText('Too slow: 1...Nf6', { timeout: 6000 });
   await expect(drill.locator('.board--live')).toBeVisible();
 });
@@ -489,12 +548,252 @@ test('a review saved for a lesson that has left the course is ignored', async ({
   await page.reload();
   await expect(page.locator('.welcome-back')).toContainText('How to Solve');
   await page.goto('./#/review');
-  await expect(page.locator('.section-title')).toHaveText('The Review Desk');
+  await expect(page.locator('.section-title')).toHaveText('Review Misses');
   await page.goto('./#/section/openings');
-  await expect(page.locator('.drill-links').first()).toContainText('0 of ');
+  await expect(page.locator('.recall-links').first()).toContainText('0 of ');
 });
 
 test('unknown pages explain themselves', async ({ page }) => {
   await page.goto('./#/lesson/not-a-lesson');
   await expect(page.locator('.section-title')).toHaveText('Page Not Found');
+});
+
+// Timed drills. The clock runs only on the player's move, so a test that plays at once never flags.
+const allPuzzles = new Map<string, Puzzle>(
+  course.sections.flatMap((s: { id: string; lessons: { slug: string; themes?: unknown; openings?: unknown }[] }) =>
+    s.lessons
+      .filter((l) => l.themes || l.openings)
+      .flatMap((l) => JSON.parse(readFileSync(`public/data/${s.id}/${l.slug}.json`, 'utf8')) as Puzzle[])
+      .map((p): [string, Puzzle] => [p.id, p]),
+  ),
+);
+const verdicts: { id: string; blunder: boolean }[] = JSON.parse(readFileSync('public/data/bullet/blunders.json', 'utf8'));
+const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+
+// The drill's defender always answers the same way, so one mating line per position is enough.
+const MATES: Record<string, string[]> = {
+  '8/8/8/4k3/8/8/R7/1R4K1 w - - 0 1': ['Rd1', 'Ke4', 'Re2+', 'Kf3', 'Rde1', 'Kf4', 'Rf1+', 'Kg4', 'Rg2+', 'Kh4', 'Rf3', 'Kh5', 'Rh3#'],
+  '8/8/4k3/8/8/8/Q7/1R4K1 w - - 0 1': ['Rb5+', 'Kd6', 'Qa6+', 'Kd7', 'Rb7+', 'Kd8', 'Qa8#'],
+  '7k/8/8/2Q5/8/1Q6/8/6K1 w - - 0 1': ['Qf8+', 'Kh7', 'Qb1#'],
+};
+
+async function startDrill(page: Page, id: string): Promise<Locator> {
+  await page.goto(`./#/drill/${id}`);
+  const drill = page.locator(`.drill[data-drill="${id}"]`);
+  await expect(drill).toHaveAttribute('data-state', 'ready');
+  await drill.getByRole('button', { name: 'Start the clock' }).click();
+  await expect(drill).toHaveAttribute('data-state', 'running');
+  return drill;
+}
+
+/** Plays one side of a line given in SAN, waiting for the board before each move. */
+async function playLine(page: Page, drill: Locator, sans: string[], side: string, fen = START) {
+  const game = new Chess(fen);
+  const board = drill.locator('.board');
+  for (const [i, san] of sans.entries()) {
+    const mine = game.turn() === side;
+    const move = game.move(san);
+    if (!mine) continue;
+    await expect(drill.locator('.board--live')).toBeVisible();
+    await tap(page, board, move.from, side);
+    await tap(page, board, move.to, side);
+    // The piece on its new square shows the move has landed. The last move may hand the board to the next stage.
+    if (i < sans.length - 1) await expect(drill.locator(`.board image[data-square="${move.to}"]`)).toHaveCount(1);
+  }
+}
+
+async function callVerdict(drill: Locator, right: boolean): Promise<string> {
+  await expect(drill.locator('.drill__choices')).toBeVisible();
+  const id = (await drill.getAttribute('data-verdict-id'))!;
+  const { blunder } = verdicts.find((v) => v.id === id)!;
+  await drill.getByRole('button', { name: blunder === right ? 'Blunder' : 'Safe' }).click();
+  return id;
+}
+
+async function dealtPuzzle(drill: Locator, not = ''): Promise<Puzzle> {
+  await expect(drill).toHaveAttribute('data-puzzle-id', /./);
+  if (not) await expect(drill).not.toHaveAttribute('data-puzzle-id', not);
+  return allPuzzles.get((await drill.getAttribute('data-puzzle-id'))!)!;
+}
+
+test('the bullet section lists its drills, and each lesson shows its own', async ({ page }) => {
+  await page.goto('./#/section/bullet');
+  await expect(page.locator('.lesson-row')).toHaveCount(7);
+  await expect(page.locator('.stopwatch tbody tr')).toHaveCount(18);
+  await expect(page.locator('.stopwatch tbody tr').first()).toContainText('The Floor');
+  await noSideScroll(page);
+
+  await page.goto('./#/lesson/first-ten-moves');
+  await expect(page.locator('.drill')).toHaveCount(6);
+  await expect(page.locator('.drill').first().locator('.drill__clock')).toHaveText('0:14.0');
+  await noSideScroll(page);
+
+  await page.goto('./#/contents');
+  await page.getByRole('button', { name: 'With drills' }).click();
+  await expect(page.locator('.toc li:visible').getByRole('link', { name: 'Mating on the Clock' })).toHaveCount(1);
+  await page.goto('./#/drill/no-such-drill');
+  await expect(page.locator('.section-title')).toHaveText('Page Not Found');
+});
+
+test('a repertoire line is raced against the clock and the best is kept', async ({ page }, info) => {
+  const drill = await startDrill(page, 'race-jobava-e6');
+  await expect(drill).toHaveAttribute('data-side', 'w');
+  await noSideScroll(page);
+  await shot(page, 'drill', info.project.name);
+
+  // A wrong move costs only the time it takes, and the line goes on.
+  const board = drill.locator('.board');
+  await tap(page, board, 'e2', 'w');
+  await tap(page, board, 'e4', 'w');
+  await expect(drill.locator('.puzzle__status')).toHaveText('Not that move.');
+
+  await playLine(page, drill, (await drill.getAttribute('data-line'))!.split(' '), 'w');
+  await expect(drill).toHaveAttribute('data-state', 'done');
+  await expect(drill.locator('.puzzle__status')).toContainText('9 moves in');
+  await expect(drill.locator('.puzzle__status')).toContainText('1 slip. A new best.');
+  await expect(drill.locator('.drill__best')).toContainText(/Best: \d+\.\d seconds\./);
+  await expect(drill.getByRole('button', { name: 'Again' })).toBeFocused();
+
+  await page.reload();
+  await expect(page.locator('.drill__best')).toContainText(/Best: \d+\.\d seconds\./);
+  await page.goto('./#/section/bullet');
+  await expect(page.locator('.stopwatch tr', { hasText: 'The Jobava Against ...e6' })).toContainText(/\d+\.\d seconds/);
+  await expect(page.locator('.nav')).toContainText('My Course');
+});
+
+test('the floor drill shows each move as an arrow', async ({ page }) => {
+  const drill = await startDrill(page, 'the-floor');
+  await expect(drill.locator('.board--live')).toBeVisible();
+  // One arrow, drawn as a line from e2 to e4.
+  await expect(drill.locator('.board line[marker-end]')).toHaveCount(1);
+  await playLine(page, drill, (await drill.getAttribute('data-line'))!.split(' '), 'w');
+  await expect(drill).toHaveAttribute('data-state', 'done');
+  await expect(drill.locator('.puzzle__status')).toContainText('17 moves in');
+  await expect(drill.locator('.puzzle__status')).toContainText('Forty moves at that pace');
+});
+
+test('a sprint counts clean solves, ends on three strikes, and files the misses', async ({ page }) => {
+  const drill = await startDrill(page, 'one-move');
+  let puzzle = await dealtPuzzle(drill);
+  await solve(page, drill, puzzle);
+  await expect(drill.locator('.drill__tally')).toContainText('1 right');
+
+  for (let strike = 1; strike <= 3; strike++) {
+    puzzle = await dealtPuzzle(drill, puzzle.id);
+    await expect(drill.locator('.board--live')).toBeVisible();
+    const wrong = new Chess(puzzle.fen);
+    const first = puzzle.moves[0];
+    wrong.move({ from: first.slice(0, 2), to: first.slice(2, 4), promotion: first[4] });
+    const move = wrong.moves({ verbose: true }).find((m) => m.san === wrongMove(puzzle).san)!;
+    const solver = solverOf(puzzle);
+    await tap(page, drill.locator('.board'), move.from, solver);
+    await tap(page, drill.locator('.board'), move.to, solver);
+    if (move.promotion) await drill.locator('.board__promotion').first().click();
+    await expect(drill.locator('.drill__tally')).toContainText('×'.repeat(strike));
+  }
+  await expect(drill).toHaveAttribute('data-state', 'strikes');
+  await expect(drill.locator('.puzzle__status')).toContainText('Struck out. 1 right in');
+  await expect(drill.locator('.drill__best')).toHaveText('Best: 1.');
+
+  // A sprint files its misses for review, and leaves ratings and lesson records alone.
+  const state = await page.evaluate(() => JSON.parse(localStorage.getItem('wsc-progress-v1')!));
+  expect(Object.keys(state.clippings)).toHaveLength(3);
+  expect(state.attempted).toEqual({});
+  expect(state.ratings).toEqual({});
+  await page.goto('./#/review');
+  await expect(page.locator('.review-file tbody tr')).not.toHaveCount(0);
+});
+
+test('safe or blunder is called with buttons or keys', async ({ page }, info) => {
+  const drill = await startDrill(page, 'safe-or-blunder');
+  let id = await callVerdict(drill, true);
+  await expect(drill.locator('.drill__tally')).toContainText('1 right');
+  await expect(drill).not.toHaveAttribute('data-verdict-id', id);
+
+  if (info.project.name === 'desktop') {
+    await expect(drill.locator('.drill__choices')).toBeVisible();
+    id = (await drill.getAttribute('data-verdict-id'))!;
+    await page.keyboard.press(verdicts.find((v) => v.id === id)!.blunder ? 'b' : 's');
+    await expect(drill.locator('.drill__tally')).toContainText('2 right');
+    await expect(drill).not.toHaveAttribute('data-verdict-id', id);
+  }
+
+  for (let strike = 1; strike <= 3; strike++) {
+    id = await callVerdict(drill, false);
+    await expect(drill.locator('.drill__tally')).toContainText('×'.repeat(strike));
+    await expect(drill.locator('.puzzle__status')).toContainText(/was safe|was a blunder/);
+    if (strike < 3) await expect(drill).not.toHaveAttribute('data-verdict-id', id, { timeout: 5000 });
+  }
+  await expect(drill).toHaveAttribute('data-state', 'strikes');
+  await expect(drill.locator('.drill__choices')).toBeHidden();
+});
+
+test('a bare king is mated against the clock, and stalemate throws the win away', async ({ page }) => {
+  const fen = '7k/8/8/2Q5/8/1Q6/8/6K1 w - - 0 1';
+  const drill = await startDrill(page, 'mate-two-queens');
+  const board = drill.locator('.board');
+  await expect(drill.locator('.board--live')).toBeVisible();
+  await tap(page, board, 'b3', 'w');
+  await tap(page, board, 'f7', 'w');
+  await expect(drill).toHaveAttribute('data-state', 'failed');
+  await expect(drill.locator('.puzzle__status')).toHaveText('Stalemate. The won game is a draw.');
+  await expect(drill.locator('.drill__best')).toHaveText('No best yet.');
+
+  await drill.getByRole('button', { name: 'Again' }).click();
+  await expect(drill).toHaveAttribute('data-state', 'running');
+  await playLine(page, drill, MATES[fen], 'w', fen);
+  await expect(drill).toHaveAttribute('data-state', 'done');
+  await expect(drill.locator('.puzzle__status')).toContainText('Mate in 2 moves');
+  await expect(drill.locator('.drill__best')).toContainText('Best: mate in');
+});
+
+test('a clock left to run drops its flag', async ({ page }) => {
+  const drill = await startDrill(page, 'mate-two-queens');
+  await expect(drill).toHaveAttribute('data-state', 'flag', { timeout: 8000 });
+  await expect(drill.locator('.drill__clock')).toHaveText('0:00.0');
+  await expect(drill.locator('.puzzle__status')).toHaveText('Flag. No mate, no win.');
+});
+
+test('a premove question plays the position out', async ({ page }) => {
+  await page.goto('./#/lesson/premoves');
+  const first = page.locator('.premove').first();
+  await expect(first.locator('.puzzle__status')).toHaveText('White to move. You are Black.');
+  await first.getByRole('button', { name: 'Wait and look' }).click();
+  await expect(first.locator('.puzzle__status')).toHaveText('No. c4, and g6 plays itself.');
+  await expect(first.locator('.choice__feedback')).toContainText('No second move by White can punish it');
+
+  const stalemate = page.locator('.premove').nth(3);
+  await stalemate.getByRole('button', { name: 'Premove it' }).click();
+  await expect(stalemate.locator('.puzzle__status')).toHaveText('No. Kh8, and Qf7 plays itself.');
+  await stalemate.getByRole('button', { name: 'Wait and look' }).click();
+  await expect(stalemate.locator('.puzzle__status')).toHaveText('Right. Kh8, and Qf7 plays itself.');
+  await noSideScroll(page);
+});
+
+test('the minute runs an opening, checks, tactics and a mate on one clock', async ({ page }) => {
+  const drill = await startDrill(page, 'the-minute');
+  await expect(drill.locator('.drill__tally')).toHaveText('Opening');
+  const side = (await drill.getAttribute('data-side'))!;
+  await playLine(page, drill, (await drill.getAttribute('data-line'))!.split(' '), side);
+
+  await expect(drill.locator('.drill__tally')).toHaveText('Middlegame');
+  let id = '';
+  for (let i = 0; i < 3; i++) {
+    if (id) await expect(drill).not.toHaveAttribute('data-verdict-id', id);
+    id = await callVerdict(drill, true);
+  }
+
+  await expect(drill.locator('.drill__tally')).toHaveText('Tactics');
+  let puzzle: Puzzle | undefined;
+  for (let i = 0; i < 3; i++) {
+    puzzle = await dealtPuzzle(drill, puzzle?.id);
+    await solve(page, drill, puzzle);
+  }
+
+  await expect(drill.locator('.drill__tally')).toHaveText('Ending');
+  const fen = (await drill.getAttribute('data-mate'))!;
+  await playLine(page, drill, MATES[fen], 'w', fen);
+  await expect(drill).toHaveAttribute('data-state', 'done');
+  await expect(drill.locator('.puzzle__status')).toContainText('The whole game, with');
+  await expect(drill.locator('.drill__best')).toContainText('seconds to spare');
 });
