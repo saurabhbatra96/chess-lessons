@@ -10,6 +10,7 @@ export const PUZZLES_PER_LESSON = 70;
 
 export const sections = course.sections as PublishedSection[];
 export const allLessons = sections.flatMap((s) => s.lessons);
+export const repertoireSections = sections.filter((s) => s.repertoire);
 export const tactics = sections.find((s) => s.id === 'tactics') as PublishedSection;
 
 export const desks: Desk[] = course.desks.map((desk) => {

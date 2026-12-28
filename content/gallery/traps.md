@@ -2,7 +2,7 @@ Everyone falls into a trap sooner or later. It is better to fall into these here
 
 ## The Englund Gambit
 
-Against 1.d4, this dubious gambit sets a nasty trap. White's natural-looking bishop development on f4 walks straight into it.
+Against 1.d4, this dubious gambit sets a nasty trap. White's natural-looking bishop development on f4 walks straight into it, and a Jobava player is the likeliest victim. Your own answer, 4.Nc3, is in the Jobava chapter.
 
 ```game
 side: b
@@ -41,7 +41,7 @@ note: 7...Nf3# | A smothered mate: the white pieces have taken every square from
 
 ## The Lasker Trap
 
-Worth knowing for your Queen's Gambit, since a similar gambit can be played against you.
+It comes from the Albin Countergambit, and it holds the most famous underpromotion in opening play.
 
 ```game
 side: b

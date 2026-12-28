@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Puzzle } from '../types';
 import { pickNext, updateRating } from './rating';
-import { isDue, nextReview } from './review';
+import { BULLET_LINES_PER_RUN, bulletQueue, NEW_LINES_PER_RUN, rapidQueue, type RepertoireLine } from './repertoire';
+import { isDue, nextLineReview, nextReview } from './review';
 import { PuzzleSession } from './session';
 
 // Real database puzzle: Black plays Ke3, White forks with Nf5+, Black moves, White takes the rook.
@@ -97,5 +98,48 @@ describe('review schedule', () => {
   it('reports due entries', () => {
     expect(isDue({ stage: 0, due: 5 }, 5)).toBe(true);
     expect(isDue({ stage: 0, due: 6 }, 5)).toBe(false);
+  });
+});
+
+describe('repertoire drills', () => {
+  const DAY = 86_400_000;
+  const line = (id: string, tier: 'core' | 'deep'): RepertoireLine => ({
+    id,
+    slug: 'x',
+    caption: id,
+    tier,
+    side: 'w',
+    moves: ['d4'],
+    notes: new Map(),
+  });
+  const deep = Array.from({ length: 9 }, (_, i) => line(`deep${i}`, 'deep'));
+  const core = Array.from({ length: 12 }, (_, i) => line(`core${i}`, 'core'));
+
+  it('lengthens the gap for clean lines, keeps them for good, and restarts after a slip', () => {
+    let entry = nextLineReview(undefined, true, 0);
+    const gaps = [entry.due / DAY];
+    for (let i = 0; i < 5; i++) {
+      entry = nextLineReview(entry, true, 0);
+      gaps.push(entry.due / DAY);
+    }
+    expect(gaps).toEqual([1, 3, 7, 21, 60, 60]);
+    expect(nextLineReview(entry, false, 0)).toEqual({ stage: 0, due: DAY });
+  });
+
+  it('serves due lines first, then new core lines before deep ones', () => {
+    const lines = [...deep, ...core.slice(0, 2)];
+    const queue = rapidQueue(lines, { deep3: { stage: 1, due: 5 }, deep4: { stage: 1, due: 50 } }, 10).map((l) => l.id);
+    expect(queue.slice(0, 3)).toEqual(['deep3', 'core0', 'core1']);
+    expect(queue).toHaveLength(1 + NEW_LINES_PER_RUN);
+    expect(queue).not.toContain('deep4');
+  });
+
+  it('keeps bullet runs to core lines and does not reorder the source', () => {
+    const lines = [...deep, ...core];
+    const before = lines.map((l) => l.id);
+    const queue = bulletQueue(lines, () => 0);
+    expect(queue).toHaveLength(BULLET_LINES_PER_RUN);
+    expect(queue.every((l) => l.tier === 'core')).toBe(true);
+    expect(lines.map((l) => l.id)).toEqual(before);
   });
 });

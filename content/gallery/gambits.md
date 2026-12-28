@@ -14,7 +14,7 @@ note: 5...Nxd5 | Black's pieces come out easily and the game is equal.
 
 ## A Gambit You May Enjoy
 
-The King's Gambit is the ancestor of your Vienna, and it has the same spirit. If Black keeps the extra pawn, White has the open f-file and a big centre.
+The King's Gambit is the oldest of them all, and still fun in fast games. If Black keeps the extra pawn, White has the open f-file and a big centre.
 
 ```line
 side: w
@@ -27,7 +27,7 @@ note: 6.Ng1 | An odd-looking retreat, but Black's advanced pawns can become targ
 
 ## Meeting the Budapest
 
-This one can be played as Black against 1.d4. Black usually wins the pawn back, and the fight is about development.
+This one can be played as Black against 1.d4 when White follows with c4. Your Jobava never allows it. Black usually wins the pawn back, and the fight is about development.
 
 ```line
 side: b

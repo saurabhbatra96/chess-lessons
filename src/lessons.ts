@@ -1,10 +1,11 @@
 import { Chess } from 'chess.js';
 import { marked, type Token, type TokensList } from 'marked';
 import { Board } from './board/board';
-import { loadPuzzles, sectionOf } from './data';
+import { loadPuzzles, sectionOf, type PublishedSection } from './data';
 import { recordResult } from './store';
 import { mountChoice } from './trainer/choice';
 import { mountPuzzle } from './trainer/player';
+import type { RepertoireLine } from './trainer/repertoire';
 import { mountWalker } from './trainer/walker';
 
 const sources = import.meta.glob('../content/*/*.md', {
@@ -62,6 +63,29 @@ function plyOf(label: string, start: string | undefined): number {
   return (+match[1] - startFull) * 2 + (match[2].length > 1 ? 1 : 0) - (startsBlack ? 1 : 0);
 }
 
+const notesOf = ({ fields, notes }: Block): Map<number, string> =>
+  new Map(notes.map(([label, text]) => [plyOf(label, fields.start), text]));
+
+/** Every repertoire line in a section, in reading order. Lines from a set position are examples, not repertoire. */
+export function linesIn(section: PublishedSection): RepertoireLine[] {
+  return section.lessons.flatMap(({ slug }) =>
+    [...(lessonSource(slug) ?? '').matchAll(/^```line\n([\s\S]*?)^```/gm)].flatMap(([, body]) => {
+      const block = parseBlock(body);
+      if (block.fields.start) return [];
+      const { caption, tier, side, moves } = block.fields;
+      return {
+        id: `${slug}/${caption}`,
+        slug,
+        caption,
+        tier: tier === 'core' ? 'core' : 'deep',
+        side: side as 'w' | 'b',
+        moves: parseMoves(moves),
+        notes: notesOf(block),
+      } satisfies RepertoireLine;
+    }),
+  );
+}
+
 function diagram({ fields }: Block): HTMLElement {
   const figure = document.createElement('figure');
   figure.className = 'diagram';
@@ -98,7 +122,7 @@ function inlinePuzzle({ fields }: Block, slug: string): HTMLElement {
 }
 
 function walkerBlock(block: Block, kind: 'line' | 'game'): HTMLElement {
-  const { fields, notes } = block;
+  const { fields } = block;
   const figure = document.createElement('figure');
   figure.className = 'inline-puzzle';
   const heading = document.createElement('figcaption');
@@ -112,7 +136,7 @@ function walkerBlock(block: Block, kind: 'line' | 'game'): HTMLElement {
     start: fields.start,
     moves: parseMoves(fields.moves),
     side,
-    notes: new Map(notes.map(([label, text]) => [plyOf(label, fields.start), text])),
+    notes: notesOf(block),
     testFrom: isGame ? (+fields.from - 1) * 2 + (side === 'b' ? 1 : 0) : 0,
     attempts: isGame ? 1 : 2,
     testLabel: isGame ? 'Guess the moves' : 'Test yourself',

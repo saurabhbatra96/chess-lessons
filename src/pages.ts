@@ -9,11 +9,12 @@ import {
   hasPuzzles,
   loadPuzzles,
   PUZZLES_PER_LESSON,
+  repertoireSections,
   sectionOf,
   tactics,
   type Desk,
 } from './data';
-import { drillCount, lessonSource, renderLesson } from './lessons';
+import { drillCount, lessonSource, linesIn, renderLesson } from './lessons';
 import {
   attemptedIds,
   exportProgress,
@@ -23,11 +24,15 @@ import {
   markOpened,
   markRead,
   ratingFor,
+  recordBullet,
   recordExam,
+  recordLine,
   recordResult,
 } from './store';
+import { BULLET_SECONDS, mountDrill, type Pace } from './trainer/drill';
 import { mountPuzzle } from './trainer/player';
 import { pickNext } from './trainer/rating';
+import { bulletQueue, dueLines, rapidQueue, type RepertoireLine } from './trainer/repertoire';
 import { isDue } from './trainer/review';
 import type { Lesson, Puzzle } from './types';
 
@@ -75,7 +80,8 @@ const lessonLink = (l: Lesson) => `#/lesson/${l.slug}`;
 const trainLink = (l: Lesson) => `#/train/${l.slug}`;
 
 function dueReviews(now = Date.now()) {
-  return Object.entries(getProgress().reviews).filter(([, entry]) => isDue(entry, now));
+  // Reviews saved for a lesson that has since left the course have nothing to load.
+  return Object.entries(getProgress().reviews).filter(([, entry]) => isDue(entry, now) && findLesson(entry.slug));
 }
 
 function nextLesson(): Lesson {
@@ -151,7 +157,7 @@ function frontPage(page: HTMLElement, token: number): void {
     <section class="hero">
       <div class="lead">
         <h1>Back at the Board? Start Here.</h1>
-        <p class="dek">A free chess course for players rated 1000&ndash;1500.</p>
+        <p class="dek">A free chess course for players rated 1000&ndash;2000.</p>
         <p class="facts">${allLessons.length} lessons &middot; ${puzzleCount(allLessons).toLocaleString('en-US')} graded puzzles &middot; no account</p>
         <p class="cta"><a class="button" href="${lessonLink(first)}">Start lesson one</a></p>
       </div>
@@ -280,6 +286,37 @@ function repertoire(): string {
       .join('')}`;
 }
 
+const ALL_LINES = 'all';
+
+/** The lines behind a drill address: one section's, or the whole repertoire's. */
+function drillLines(id: string): { title: string; lines: RepertoireLine[] } | null {
+  if (id === ALL_LINES) return { title: 'The Whole Repertoire', lines: repertoireSections.flatMap(linesIn) };
+  const section = repertoireSections.find((s) => s.id === id);
+  return section ? { title: section.title, lines: linesIn(section) } : null;
+}
+
+function drillLinks(id: string): string {
+  const { lines: seen, bestBullet } = getProgress();
+  const lines = drillLines(id)?.lines ?? [];
+  const due = dueLines(lines, seen, Date.now()).length;
+  const learned = lines.filter((l) => l.id in seen).length;
+  const best = bestBullet[id];
+  return `<div class="drill-links">
+    <a class="button" href="#/drill/${id}/rapid">Rapid: learn the lines</a>
+    <a class="button button--plain" href="#/drill/${id}/bullet">Bullet: play at speed</a>
+    <span class="note">${learned} of ${lines.length} lines started${due ? `, ${due} due` : ''}${best === undefined ? '' : `. Bullet best: ${best}%`}</span>
+  </div>`;
+}
+
+function studyPlan(): string {
+  return `
+    <h2 class="band-head">How to Work Through This Section</h2>
+    <ol class="study-plan">${course.studyPlan
+      .map((step) => `<li><h3>${esc(step.title)}</h3><p>${esc(step.text)}</p></li>`)
+      .join('')}</ol>
+    ${drillLinks(ALL_LINES)}`;
+}
+
 function sectionPage(page: HTMLElement, id: string): void {
   const desk = desks.find((d) => d.id === id) ?? desks.find((d) => d.sections.includes(id));
   if (!desk) return notFound(page);
@@ -294,11 +331,12 @@ function sectionPage(page: HTMLElement, id: string): void {
       </div>
       ${engraving(desk)}
     </header>
-    ${desk.id === 'openings' ? repertoire() : ''}
+    ${desk.id === 'openings' ? studyPlan() + repertoire() : ''}
     ${desk.parts
       .map(
         (part) => `<section id="part-${part.id}">
           ${desk.parts.length > 1 ? `<h2 class="part-head">${esc(part.title)}</h2><p class="part-dek">${esc(part.dek)}</p>` : ''}
+          ${part.repertoire ? drillLinks(part.id) : ''}
           <ol class="lesson-list">
             ${part.lessons
               .map((l, i) => {
@@ -371,7 +409,7 @@ async function trainPage(page: HTMLElement, slug: string, token: number): Promis
       <label class="trainer__band">Difficulty
         <select id="band">
           <option value="">Matched to my rating</option>
-          ${course.bands.map((b) => `<option value="${b.id}">${b.name} (${b.min}&ndash;${b.max})</option>`).join('')}
+          ${course.bands.filter((b) => puzzles.some((p) => p.band === b.id)).map((b) => `<option value="${b.id}">${b.name} (${b.min}&ndash;${b.max})</option>`).join('')}
         </select>
       </label>
       <p class="trainer__rating">Motif rating: <strong id="rating"></strong></p>
@@ -474,6 +512,46 @@ async function examPage(page: HTMLElement, token: number): Promise<void> {
   });
 }
 
+function drillPage(page: HTMLElement, id: string, pace: Pace): void {
+  const drill = drillLines(id);
+  if (!drill) return notFound(page);
+  const isBullet = pace === 'bullet';
+  const back = `#/section/${id === ALL_LINES ? 'openings' : id}`;
+  const queue = isBullet ? bulletQueue(drill.lines) : rapidQueue(drill.lines, getProgress().lines, Date.now());
+  page.innerHTML = `
+    <p class="kicker"><a href="${back}">Back to the openings</a></p>
+    <h1 class="section-title">${esc(drill.title)}: ${isBullet ? 'Bullet' : 'Rapid'}</h1>
+    <p class="dek">${
+      isBullet
+        ? `Core lines in random order, with ${BULLET_SECONDS} seconds for every move.`
+        : 'No clock. Lines due for review come first, then new ones.'
+    }</p>
+    <div id="drill-host" class="trainer__board"></div>`;
+  const host = document.getElementById('drill-host') as HTMLElement;
+  const again = `<p class="cta"><a class="button" href="${back}">Back to the openings</a> <button class="button button--plain" type="button" id="again">Run it again</button></p>`;
+  if (!queue.length) {
+    host.innerHTML = `<p class="note">Every line is learned and none is due today. The bullet drill is always open.</p>
+      <p class="cta"><a class="button" href="#/drill/${id}/bullet">Play at speed</a></p>`;
+    return;
+  }
+  const start = () =>
+    mountDrill(host, queue, pace, {
+      onLine: (line, clean) => recordLine(line.id, clean, pace),
+      onDone: ({ asked, found, seconds }) => {
+        const percent = Math.round((100 * found) / asked);
+        if (isBullet) recordBullet(id, percent);
+        host.innerHTML = `<p class="note" role="status">You found ${found} of ${asked} moves (${percent}%)${
+          isBullet && found ? `, at ${seconds.toFixed(1)} seconds a move` : ''
+        }. ${isBullet ? 'Lines you missed are now due tomorrow in the rapid drill.' : 'Clean lines return after longer and longer gaps; the rest return tomorrow.'}</p>${again}`;
+        document.getElementById('again')?.addEventListener('click', () => void render());
+      },
+    });
+  if (!isBullet) return start();
+  // The clock should not start before the reader is ready.
+  host.innerHTML = `<p class="cta"><button class="button" type="button" id="start">Start the clock</button></p>`;
+  document.getElementById('start')?.addEventListener('click', start);
+}
+
 function progressPage(page: HTMLElement): void {
   const { counts } = getProgress();
   const rows = allLessons.filter(hasPuzzles).map((l) => ({
@@ -547,7 +625,7 @@ function notFound(page: HTMLElement): void {
 
 export async function render(): Promise<void> {
   const token = ++renderToken;
-  const [, route, arg] = location.hash.replace(/^#/, '').split('/');
+  const [, route, arg, extra] = location.hash.replace(/^#/, '').split('/');
   readObserver?.disconnect();
   const page = shell(Boolean(route));
   const paper = artUrl('paper-texture');
@@ -567,6 +645,8 @@ export async function render(): Promise<void> {
         return lessonPage(page, arg);
       case 'train':
         return await trainPage(page, arg, token);
+      case 'drill':
+        return drillPage(page, arg, extra === 'bullet' ? 'bullet' : 'rapid');
       case 'review':
         return await reviewPage(page, token);
       case 'exam':

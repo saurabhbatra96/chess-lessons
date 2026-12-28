@@ -1,5 +1,5 @@
 import { START_RATING, updateRating } from './trainer/rating';
-import { nextReview, type ReviewEntry } from './trainer/review';
+import { nextLineReview, nextReview, type ReviewEntry } from './trainer/review';
 import type { Puzzle } from './types';
 
 const KEY = 'wsc-progress-v1';
@@ -16,6 +16,10 @@ export interface Progress {
   counts: Record<string, { tried: number; solved: number }>;
   reviews: Record<string, StoredReview>;
   read: Record<string, boolean>;
+  /** Opening lines on the review schedule, by line id. */
+  lines: Record<string, ReviewEntry>;
+  /** Best percentage of moves found in the bullet drill, by section. */
+  bestBullet: Record<string, number>;
   bestExam: number | null;
   lastLesson: string | null;
 }
@@ -27,6 +31,8 @@ const empty = (): Progress => ({
   counts: {},
   reviews: {},
   read: {},
+  lines: {},
+  bestBullet: {},
   bestExam: null,
   lastLesson: null,
 });
@@ -38,6 +44,8 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 function parseProgress(value: unknown): Progress | null {
   if (!isRecord(value) || value.version !== VERSION) return null;
   const maps = [value.ratings, value.attempted, value.counts, value.reviews, value.read];
+  // Files saved before the opening drills existed have no line records.
+  maps.push(value.lines ?? {}, value.bestBullet ?? {});
   if (!maps.every(isRecord)) return null;
   return { ...empty(), ...(value as Partial<Progress>) };
 }
@@ -93,10 +101,22 @@ export function markOpened(slug: string): void {
 }
 
 export const hasStarted = (): boolean =>
-  progress.lastLesson !== null || Object.keys(progress.read).length > 0 || Object.keys(progress.attempted).length > 0;
+  progress.lastLesson !== null || Object.keys(progress.read).length > 0 || Object.keys(progress.attempted).length > 0 || Object.keys(progress.lines).length > 0;
 
 export function recordExam(score: number): void {
   progress.bestExam = Math.max(progress.bestExam ?? 0, score);
+  save();
+}
+
+/** Rapid runs set the schedule. A bullet run only brings a missed line back sooner. */
+export function recordLine(id: string, clean: boolean, pace: 'rapid' | 'bullet', now = Date.now()): void {
+  if (pace === 'bullet' && clean) return;
+  progress.lines[id] = nextLineReview(progress.lines[id], clean, now);
+  save();
+}
+
+export function recordBullet(sectionId: string, percent: number): void {
+  progress.bestBullet[sectionId] = Math.max(progress.bestBullet[sectionId] ?? 0, percent);
   save();
 }
 

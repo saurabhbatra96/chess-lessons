@@ -29,6 +29,18 @@
       "name": "Stretch",
       "min": 1650,
       "max": 1800
+    },
+    {
+      "id": "expert",
+      "name": "Expert",
+      "min": 1800,
+      "max": 2000
+    },
+    {
+      "id": "candidate",
+      "name": "Candidate",
+      "min": 2000,
+      "max": 2200
     }
   ],
   "desks": [
@@ -56,11 +68,11 @@
     {
       "id": "openings",
       "title": "Openings",
-      "dek": "The Vienna as White. The French and Queen's Gambit Declined as Black.",
+      "dek": "The Jobava London as White. The French and the King's Indian as Black. Each at two speeds.",
       "sections": [
-        "white-vienna",
+        "white-jobava",
         "black-french",
-        "black-qgd",
+        "black-kid",
         "gallery"
       ],
       "piece": "bP",
@@ -87,44 +99,62 @@
       "artAlt": "An engraving of an empty chair at a lit chess table"
     }
   ],
+  "studyPlan": [
+    {
+      "title": "Learn the shape",
+      "text": "Read the first lesson of each opening. It covers where the pieces go, the pawn breaks and what you are aiming for. Do all three before going deeper."
+    },
+    {
+      "title": "Drill the core lines",
+      "text": "Run the rapid drill until the core lines are clean, then switch to bullet. The core is small on purpose: a few set-ups that must need no thought."
+    },
+    {
+      "title": "Add depth where games go",
+      "text": "The lessons run in the order you are likely to need them. Read one, let its deep lines join the review schedule, and only then open the next."
+    },
+    {
+      "title": "Repair from your own games",
+      "text": "After a session, find the first move where you left the repertoire. Open that lesson, play the line twice, and leave the rest alone."
+    }
+  ],
   "repertoire": [
     {
-      "title": "As White, after 1.e4",
+      "title": "As White: 1.d4, 2.Nc3 and 3.Bf4",
       "rows": [
         {
-          "they": "1...e5",
-          "you": "2.Nc3 and 3.f4",
-          "lesson": "vienna-gambit"
+          "they": "...d5 and ...e6",
+          "you": "4.Nb5, hitting c7",
+          "lesson": "jobava-e6"
         },
         {
-          "they": "1...e5 2.Nc3 Nc6 or 2...Bc5",
-          "you": "3.Bc4 or 3.Nf3",
-          "lesson": "vienna-others"
+          "they": "...d5 and ...c5",
+          "you": "4.e3, and Nb5 if ...Nc6",
+          "lesson": "jobava-c5"
         },
         {
-          "they": "1...c5",
-          "you": "2.Nc3 and 3.f4",
-          "lesson": "grand-prix"
+          "they": "...Bf5, ...Bg4 or ...c6",
+          "you": "f3, g4 and h4",
+          "lesson": "jobava-bishop"
         },
         {
-          "they": "1...c6",
-          "you": "2.d4 d5 3.f3",
-          "lesson": "against-caro-kann"
+          "they": "...d5 and ...g6",
+          "you": "4.e3 and 5.h4",
+          "lesson": "jobava-g6"
         },
         {
-          "they": "1...e6",
-          "you": "2.d3 and a King's Indian set-up",
-          "lesson": "against-french"
+          "they": "...g6 and ...d6",
+          "you": "e4, Be3, Qd2 and O-O-O",
+          "lesson": "jobava-g6"
         },
         {
-          "they": "1...d5, 1...Nf6 or 1...d6",
-          "you": "Quick development",
-          "lesson": "other-replies"
+          "they": "1...f5, 1...c5, 1...e5 or 1...d6",
+          "you": "One recipe for each",
+          "lesson": "jobava-offbeat"
         }
       ]
     },
     {
-      "title": "As Black, against 1.e4 with 1...e6 2.d4 d5",
+      "title": "As Black, against 1.e4: 1...e6 and 2...d5",
       "rows": [
         {
           "they": "3.e5",
@@ -135,6 +165,11 @@
           "they": "3.exd5",
           "you": "3...exd5",
           "lesson": "french-exchange"
+        },
+        {
+          "they": "2.Nf3, 2.d3, 2.f4 and the rest",
+          "you": "2...d5 all the same",
+          "lesson": "french-sidelines"
         },
         {
           "they": "3.Nd2",
@@ -149,22 +184,27 @@
       ]
     },
     {
-      "title": "As Black, against 1.d4 and the rest",
+      "title": "As Black, against everything else: ...Nf6, ...g6, ...Bg7, ...d6 and ...O-O",
       "rows": [
         {
-          "they": "1.d4 d5 2.c4",
-          "you": "2...e6 and the Lasker Defense",
-          "lesson": "qgd-lasker"
+          "they": "The London, Colle or Trompowsky",
+          "you": "The set-up, then ...e5",
+          "lesson": "kid-london"
         },
         {
-          "they": "2.c4 e6 3.Nc3 Nf6 4.cxd5",
-          "you": "4...exd5",
-          "lesson": "qgd-exchange"
+          "they": "2.c4, 3.Nc3 and 4.e4 with Nf3",
+          "you": "6...e5",
+          "lesson": "kid-classical"
         },
         {
-          "they": "The London, 1.c4 or 1.Nf3",
-          "you": "...d5, ...e6 and ...c5",
-          "lesson": "qgd-sidelines"
+          "they": "The Sämisch, Four Pawns or an early Bg5",
+          "you": "...c5 and ...e6",
+          "lesson": "kid-big-centre"
+        },
+        {
+          "they": "g3, 1.c4 or 1.Nf3",
+          "you": "The set-up, then ...e5",
+          "lesson": "kid-fianchetto"
         }
       ]
     }
@@ -373,59 +413,89 @@
       ]
     },
     {
-      "id": "white-vienna",
-      "title": "White: The Vienna and f4 System",
+      "id": "white-jobava",
+      "title": "White: The Jobava London",
       "status": "published",
-      "dek": "One attacking idea, carried across every reply to 1.e4.",
+      "repertoire": true,
+      "bands": [
+        "solid",
+        "strong",
+        "stretch",
+        "expert",
+        "candidate"
+      ],
+      "dek": "Queen's knight, then bishop, then trouble on c7.",
       "lessons": [
         {
-          "slug": "vienna-gambit",
-          "title": "The Vienna Gambit",
-          "dek": "1.e4 e5 2.Nc3 Nf6 3.f4, and the main reply in the centre.",
+          "slug": "jobava-setup",
+          "title": "The Jobava at a Glance",
+          "dek": "Three moves, three plans, and the square that everything points at.",
           "openings": [
-            "Vienna_Game_Vienna_Gambit"
+            "Rapport-Jobava_System",
+            "Queens_Pawn_Game_Chigorin_Variation",
+            "Richter-Veresov_Attack"
           ],
           "solver": "w"
         },
         {
-          "slug": "vienna-others",
-          "title": "The Rest of the Vienna",
-          "dek": "Meeting 2...Nc6 and 2...Bc5 with the same f-pawn in mind.",
+          "slug": "jobava-e6",
+          "title": "Against ...e6",
+          "dek": "4.Nb5 sends a knight at c7 before Black is ready for it.",
           "openings": [
-            "Vienna_Game_Max_Lange_Defense",
-            "Vienna_Game_Stanley_Variation",
-            "Vienna_Game_Anderssen_Defense",
-            "Vienna_Game_Other_variations"
+            "Rapport-Jobava_System",
+            "Queens_Pawn_Game_Chigorin_Variation",
+            "Richter-Veresov_Attack"
+          ],
+          "solver": "w",
+          "position": "pe6"
+        },
+        {
+          "slug": "jobava-c5",
+          "title": "Against ...c5",
+          "dek": "Black's most testing answer, and the slip that nearly loses by force.",
+          "openings": [
+            "Rapport-Jobava_System",
+            "Queens_Pawn_Game_Chigorin_Variation",
+            "Richter-Veresov_Attack"
+          ],
+          "solver": "w",
+          "position": "!pc7 !pc6"
+        },
+        {
+          "slug": "jobava-bishop",
+          "title": "Against ...Bf5, ...Bg4 and ...c6",
+          "dek": "When the bishop comes out, the pawns chase it."
+        },
+        {
+          "slug": "jobava-g6",
+          "title": "Against ...g6",
+          "dek": "The h-pawn runs at the King's Indian set-up, with or without ...d5.",
+          "openings": [
+            "Rapport-Jobava_System",
+            "Queens_Pawn_Game_Chigorin_Variation",
+            "Richter-Veresov_Attack",
+            "Pirc_Defense",
+            "Modern_Defense"
+          ],
+          "solver": "w",
+          "position": "pg6"
+        },
+        {
+          "slug": "jobava-offbeat",
+          "title": "Everything Else",
+          "dek": "The Dutch, the Benoni, the Englund and an early ...d6.",
+          "openings": [
+            "Dutch_Defense",
+            "Benoni_Defense",
+            "Englund_Gambit",
+            "Old_Indian_Defense"
           ],
           "solver": "w"
         },
         {
-          "slug": "grand-prix",
-          "title": "The Grand Prix Attack",
-          "dek": "The f-pawn goes forward against the Sicilian as well.",
-          "openings": [
-            "Sicilian_Defense_Grand_Prix_Attack",
-            "Sicilian_Defense_McDonnell_Attack"
-          ],
-          "solver": "w"
-        },
-        {
-          "slug": "against-caro-kann",
-          "title": "Against the Caro-Kann",
-          "dek": "3.f3 keeps the theme and takes the opponent out of the books.",
-          "openings": [
-            "Caro-Kann_Defense_Maroczy_Variation"
-          ],
-          "solver": "w"
-        },
-        {
-          "slug": "against-french",
-          "title": "Against the French",
-          "dek": "A King's Indian set-up that needs almost no memory.",
-          "openings": [
-            "French_Defense_Kings_Indian_Attack"
-          ],
-          "solver": "w"
+          "slug": "jobava-bullet",
+          "title": "The Jobava in Bullet",
+          "dek": "What to premove, what never to premove, and where the free points are."
         }
       ]
     },
@@ -435,6 +505,15 @@
       "status": "published",
       "dek": "Concede space, keep the structure, and strike at the chain.",
       "lessons": [
+        {
+          "slug": "french-setup",
+          "title": "The French at a Glance",
+          "dek": "Two pawn breaks explain nearly every move you will make.",
+          "openings": [
+            "French_Defense"
+          ],
+          "solver": "b"
+        },
         {
           "slug": "french-advance",
           "title": "The Advance",
@@ -450,6 +529,21 @@
           "dek": "Symmetry is not the same as a draw.",
           "openings": [
             "French_Defense_Exchange_Variation"
+          ],
+          "solver": "b"
+        },
+        {
+          "slug": "french-sidelines",
+          "title": "Second-Move Sidelines",
+          "dek": "2.Nf3, 2.d3, 2.f4, 2.c4 and 2.b3 turn up more often than the main lines do.",
+          "openings": [
+            "French_Defense_Knight_Variation",
+            "French_Defense_La_Bourdonnais_Variation",
+            "French_Defense_Steiner_Variation",
+            "French_Defense_Kings_Indian_Attack",
+            "French_Defense_Two_Knights_Variation",
+            "French_Defense_Queens_Knight",
+            "French_Defense_Horwitz_Attack"
           ],
           "solver": "b"
         },
@@ -472,44 +566,99 @@
             "French_Defense_Steinitz_Variation"
           ],
           "solver": "b"
+        },
+        {
+          "slug": "french-bullet",
+          "title": "The French in Bullet",
+          "dek": "One premove that costs nothing, and one that costs a knight."
         }
+      ],
+      "repertoire": true,
+      "bands": [
+        "solid",
+        "strong",
+        "stretch",
+        "expert",
+        "candidate"
       ]
     },
     {
-      "id": "black-qgd",
-      "title": "Black: The Queen's Gambit Declined",
+      "id": "black-kid",
+      "title": "Black: The King's Indian",
       "status": "published",
-      "dek": "French structures, carried over to meet 1.d4.",
+      "repertoire": true,
+      "bands": [
+        "solid",
+        "strong",
+        "stretch",
+        "expert",
+        "candidate"
+      ],
+      "dek": "Five moves you can play against anything, and then an attack.",
       "lessons": [
         {
-          "slug": "qgd-lasker",
-          "title": "The Lasker Defense",
-          "dek": "The freeing knight jump that lightens the position.",
+          "slug": "kid-setup",
+          "title": "The King's Indian at a Glance",
+          "dek": "Five moves, two breaks, and how to choose between them.",
           "openings": [
-            "Queens_Gambit_Declined_Normal_Defense",
-            "Queens_Gambit_Declined_Modern_Variation",
-            "Queens_Gambit_Declined_Three_Knights_Variation"
+            "Kings_Indian_Defense"
           ],
           "solver": "b"
         },
         {
-          "slug": "qgd-exchange",
-          "title": "The Exchange Variation",
-          "dek": "Meeting the Carlsbad from the Black side.",
+          "slug": "kid-london",
+          "title": "Against the London and Other Systems",
+          "dek": "The opponents you will meet most, and why ...e5 comes for free.",
           "openings": [
-            "Queens_Gambit_Declined_Exchange_Variation"
+            "Indian_Defense_London_System",
+            "London_System",
+            "Trompowsky_Attack",
+            "Queens_Pawn_Game_London_System",
+            "Queens_Pawn_Game_Accelerated_London_System"
+          ],
+          "solver": "b",
+          "position": "pg6"
+        },
+        {
+          "slug": "kid-classical",
+          "title": "The Classical Main Line",
+          "dek": "White wins on one side, Black mates on the other.",
+          "openings": [
+            "Kings_Indian_Defense_Normal_Variation",
+            "Kings_Indian_Defense_Orthodox_Variation",
+            "Kings_Indian_Defense_Petrosian_Variation",
+            "Kings_Indian_Defense_Makogonov_Variation"
           ],
           "solver": "b"
         },
         {
-          "slug": "qgd-sidelines",
-          "title": "The London, 1.c4 and 1.Nf3",
-          "dek": "Reaching familiar ground from everything else.",
+          "slug": "kid-big-centre",
+          "title": "The Sämisch, Four Pawns and Early Bg5",
+          "dek": "When White builds too much, take the other break.",
           "openings": [
-            "Queens_Gambit_Declined_Other_variations",
-            "Queens_Gambit_Declined_Harrwitz_Attack"
+            "Kings_Indian_Defense_Samisch_Variation",
+            "Kings_Indian_Defense_Four_Pawns_Attack",
+            "Kings_Indian_Defense_Averbakh_Variation",
+            "Kings_Indian_Defense_Accelerated_Averbakh_Variation",
+            "Kings_Indian_Defense_Semi-Averbakh_System"
           ],
           "solver": "b"
+        },
+        {
+          "slug": "kid-fianchetto",
+          "title": "The Fianchetto, 1.c4 and 1.Nf3",
+          "dek": "Quiet systems, met with the same five moves.",
+          "openings": [
+            "Kings_Indian_Defense_Fianchetto_Variation",
+            "English_Opening_Anglo-Indian_Defense",
+            "Kings_Indian_Attack"
+          ],
+          "solver": "b"
+        },
+        {
+          "slug": "kid-bullet",
+          "title": "The King's Indian in Bullet",
+          "dek": "The nearest thing chess has to an opening you can play blindfold."
         }
       ]
     },
@@ -517,20 +666,8 @@
       "id": "gallery",
       "title": "The Opening Gallery",
       "status": "published",
-      "dek": "Short tours of everything else, so that nothing comes as a shock.",
+      "dek": "Traps and gambits, so that nothing comes as a shock.",
       "lessons": [
-        {
-          "slug": "other-replies",
-          "title": "Other Replies to 1.e4",
-          "dek": "The Scandinavian, Alekhine and Pirc in brief.",
-          "openings": [
-            "Scandinavian_Defense",
-            "Alekhine_Defense",
-            "Pirc_Defense",
-            "Modern_Defense"
-          ],
-          "solver": "w"
-        },
         {
           "slug": "traps",
           "title": "Traps Worth Knowing",
@@ -623,9 +760,9 @@
           "dek": "Bobby Fischer, thirteen years old, gives up his queen."
         },
         {
-          "slug": "model-vienna",
-          "title": "Model Game: The Vienna Gambit",
-          "dek": "Euwe plays your main line at The Hague."
+          "slug": "model-london",
+          "title": "Model Game: A London Attack",
+          "dek": "Kamsky gives up a bishop on h7 and never lets the king rest."
         },
         {
           "slug": "model-french",
@@ -633,9 +770,9 @@
           "dek": "Botvinnik undermines the chain and queens a pawn."
         },
         {
-          "slug": "model-qgd",
-          "title": "Model Game: The Queen's Gambit Declined",
-          "dek": "Botvinnik shows how much activity Black can find."
+          "slug": "model-kid",
+          "title": "Model Game: The King's Indian",
+          "dek": "Najdorf ignores the queenside and goes for the king."
         }
       ]
     }

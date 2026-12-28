@@ -1,5 +1,6 @@
 // Builds public/data/<section>/*.json from the Lichess puzzle database (CC0).
 // Columns: PuzzleId,FEN,Moves,Rating,RatingDeviation,Popularity,NbPlays,Themes,GameUrl,OpeningTags,DailyDate
+// A lesson whose file already exists keeps its puzzles. Set REBUILD=slug,slug to choose afresh.
 import { createReadStream, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { open } from 'node:fs/promises';
 import { createInterface } from 'node:readline';
@@ -10,6 +11,7 @@ import { Chess } from 'chess.js';
 const SOURCE = '.cache/lichess_db_puzzle.csv.zst';
 const OUT = 'public/data';
 const PER_BAND = 14;
+const USUAL_BANDS = ['warmup', 'club', 'solid', 'strong', 'stretch'];
 
 // Loose limits admit candidates; strict ones rank first, so relaxed puzzles only fill gaps.
 const LOOSE = { popularity: 75, plays: 150, deviation: 100 };
@@ -23,16 +25,37 @@ if (!existsSync(SOURCE)) {
 const course = JSON.parse(readFileSync('content/course.json', 'utf8'));
 const { bands } = course;
 const lessons = course.sections.flatMap((s) =>
-  s.lessons.filter((l) => l.themes || l.openings).map((l) => ({ ...l, section: s.id })),
+  s.lessons.filter((l) => l.themes || l.openings).map((l) => ({ ...l, section: s.id, bands: s.bands ?? USUAL_BANDS })),
 );
+
+const rebuild = new Set((process.env.REBUILD ?? '').split(','));
+const fileOf = (l) => `${OUT}/${l.section}/${l.slug}.json`;
+const kept = new Map(
+  lessons.filter((l) => existsSync(fileOf(l)) && !rebuild.has(l.slug)).map((l) => [l.slug, JSON.parse(readFileSync(fileOf(l), 'utf8'))]),
+);
+const building = lessons.filter((l) => !kept.has(l.slug));
+const usedPuzzles = new Set([...kept.values()].flat().map((p) => p.id));
+const usedGames = new Set();
 
 const wanted = (lesson) => lesson.themes ?? lesson.openings;
 const labels = (p, lesson) => (lesson.themes ? p.themes : p.openings);
 
 const bandFor = (rating) => bands.find((b) => rating >= b.min && rating < b.max);
+
+/** Tests a puzzle position against a lesson's "pg6 !pc7" conditions. */
+function holds(fen, conditions) {
+  const rows = fen.split(' ')[0].split('/').map((row) => row.replace(/\d/g, (n) => '.'.repeat(+n)));
+  return conditions.split(' ').every((condition) => {
+    const [piece, file, rank] = condition.replace('!', '');
+    return (rows[8 - rank]['abcdefgh'.indexOf(file)] === piece) !== condition.startsWith('!');
+  });
+}
 const buckets = new Map();
 const key = (lesson, band) => `${lesson}:${band}`;
 const CAP = 400;
+
+// Game URLs look like https://lichess.org/game/<gameId>/black#45; the /game segment is optional.
+const GAME_URL = /lichess\.org\/(?:game\/)?([A-Za-z0-9]{8})/;
 
 const isStrict = (p) =>
   p.popularity >= STRICT.popularity && p.plays >= STRICT.plays && p.deviation <= STRICT.deviation;
@@ -79,6 +102,8 @@ for await (const line of lines) {
     continue;
   }
   total++;
+  const keptGame = usedPuzzles.has(line.slice(0, line.indexOf(','))) && line.match(GAME_URL);
+  if (keptGame) usedGames.add(keptGame[1]);
   const [id, fen, moves, ratingS, deviationS, popularityS, playsS, themesS, gameUrl, openingTags] = line.split(',');
   const rating = +ratingS;
   const band = bandFor(rating);
@@ -91,10 +116,12 @@ for await (const line of lines) {
   const openings = (openingTags ?? '').split(' ').filter(Boolean);
   // The first listed move is the opponent's, so the solver is the side not to move in the FEN.
   const solver = fen.split(' ')[1] === 'w' ? 'b' : 'w';
-  for (const lesson of lessons) {
+  for (const lesson of building) {
+    if (!lesson.bands.includes(band.id)) continue;
     if (lesson.solver && lesson.solver !== solver) continue;
     const has = lesson.themes ? themes : openings;
     if (!wanted(lesson).some((t) => has.includes(t))) continue;
+    if (lesson.position && !holds(fen, lesson.position)) continue;
     const k = key(lesson.slug, band.id);
     const bucket = buckets.get(k) ?? [];
     bucket.push({ id, fen, moves, rating, deviation, popularity, plays, themes, openings, gameUrl, band: band.id });
@@ -110,9 +137,8 @@ for await (const line of lines) {
 const MIN_ROWS = 4_000_000;
 if (total < MIN_ROWS) fail(new Error(`only ${total} rows read, expected at least ${MIN_ROWS}`));
 
-// Game URLs look like https://lichess.org/game/<gameId>/black#45; the /game segment is optional.
 const gameOf = (p) => {
-  const match = p.gameUrl.match(/lichess\.org\/(?:game\/)?([A-Za-z0-9]{8})/);
+  const match = p.gameUrl.match(GAME_URL);
   if (!match) throw new Error(`Unrecognised game URL for puzzle ${p.id}: ${p.gameUrl}`);
   return match[1];
 };
@@ -136,20 +162,22 @@ const scarcity = (lesson) =>
   bands.reduce((sum, b) => sum + (buckets.get(key(lesson.slug, b.id))?.length ?? 0), 0);
 const bySparsest = (group) => [...group].sort((a, b) => scarcity(a) - scarcity(b));
 const order = [
-  ...bySparsest(lessons.filter((l) => l.section === 'tactics')),
-  ...bySparsest(lessons.filter((l) => l.section !== 'tactics')),
+  ...bySparsest(building.filter((l) => l.section === 'tactics')),
+  ...bySparsest(building.filter((l) => l.section !== 'tactics')),
 ];
 
-const usedPuzzles = new Set();
-const usedGames = new Set();
-const report = [];
+const report = [...kept].map(([slug, set]) => {
+  const { section, bands: ids } = lessons.find((l) => l.slug === slug);
+  const inBand = (id) => set.filter((p) => p.band === id).length;
+  return { section, lesson: slug, total: set.length, kept: true, ...Object.fromEntries(ids.map((id) => [id, inBand(id)])) };
+});
 
 for (const lesson of order) {
   const chosen = [];
   let relaxed = 0;
   const counts = {};
   const tags = wanted(lesson);
-  for (const band of bands) {
+  for (const band of bands.filter((b) => lesson.bands.includes(b.id))) {
     const pool = (buckets.get(key(lesson.slug, band.id)) ?? []).sort(rank);
     let picked = 0;
     // Spread multi-theme lessons evenly so one motif cannot fill the whole band.
@@ -182,7 +210,7 @@ for (const lesson of order) {
     themes: labels(p, lesson).filter((t) => tags.includes(t)),
   }));
   mkdirSync(`${OUT}/${lesson.section}`, { recursive: true });
-  writeFileSync(`${OUT}/${lesson.section}/${lesson.slug}.json`, JSON.stringify(out));
+  writeFileSync(fileOf(lesson), JSON.stringify(out));
   report.push({ section: lesson.section, lesson: lesson.slug, total: out.length, relaxed, ...counts });
 }
 

@@ -2,6 +2,8 @@
 // board: best (moves that must hold up), avoid (moves that must lose), mate (position is checkmate).
 // choice: answer must outscore every other option.
 // line: every move by `side` must be sound, and the final position playable for that side.
+// repertoire sections: each position must have one recommended move, so that drills can mark answers.
+// Set ONLY=slug,slug to check some lessons.
 import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
@@ -60,6 +62,7 @@ async function evaluate(fen, move, depth = DEPTH) {
 
 const course = JSON.parse(readFileSync('content/course.json', 'utf8'));
 const problems = [];
+const only = process.env.ONLY?.split(',');
 const tally = { lessons: 0, diagrams: 0, inline: 0, claims: 0, lines: 0, games: 0, choices: 0 };
 
 send('uci');
@@ -216,9 +219,39 @@ async function checkLine(block, report) {
   }
 }
 
+/** Checks a side's lines against each other. It needs no engine, so it always covers the whole repertoire. */
+function checkRepertoire() {
+  const chosen = { w: new Map(), b: new Map() };
+  for (const section of course.sections.filter((s) => s.repertoire)) {
+    for (const { slug } of section.lessons) {
+      const path = `content/${section.id}/${slug}.md`;
+      if (!existsSync(path)) continue;
+      const captions = new Set();
+      for (const [, body] of readFileSync(path, 'utf8').matchAll(/```line\n([\s\S]*?)```/g)) {
+        const { caption, tier, side, start, moves } = parseBlock(body).fields;
+        if (start) continue;
+        if (tier !== 'core' && tier !== 'deep') problems.push(`${slug}: "${caption}" needs tier: core or deep`);
+        if (captions.has(caption)) problems.push(`${slug}: two lines are called "${caption}"`);
+        captions.add(caption);
+        const played = replay({ fields: { moves }, notes: [] }, () => {});
+        for (const step of played?.steps ?? []) {
+          if (step.turn !== side) continue;
+          const position = step.before.split(' ').slice(0, 4).join(' ');
+          const earlier = chosen[side].get(position);
+          if (earlier && earlier.san !== step.san) {
+            problems.push(`${slug}: "${caption}" plays ${step.san} where "${earlier.caption}" plays ${earlier.san}`);
+          }
+          if (!earlier) chosen[side].set(position, { san: step.san, caption });
+        }
+      }
+    }
+  }
+}
+checkRepertoire();
+
 for (const section of course.sections) {
   for (const lesson of section.lessons) {
-    if (process.env.ONLY && process.env.ONLY !== lesson.slug) continue;
+    if (only && !only.includes(lesson.slug)) continue;
     tally.lessons++;
     const path = `content/${section.id}/${lesson.slug}.md`;
     const report = (msg) => problems.push(`${lesson.slug}: ${msg}`);

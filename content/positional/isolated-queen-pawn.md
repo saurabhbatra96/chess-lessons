@@ -1,4 +1,4 @@
-An isolated queen pawn cannot be defended by another pawn, and the square in front of it is an ideal home for an enemy knight. Those are its weaknesses. Yet the same pawn controls two central squares, frees the pieces behind it, and gives its owner open files. Whichever side has it, the plan is clear, and you will meet this structure from both sides in your repertoire.
+An isolated queen pawn cannot be defended by another pawn, and the square in front of it is an ideal home for an enemy knight. Those are its weaknesses. Yet the same pawn controls two central squares, frees the pieces behind it, and gives its owner open files. Whichever side has it, the plan is clear, and you will meet this structure as Black in the Tarrasch French.
 
 ## With the Pawn
 
